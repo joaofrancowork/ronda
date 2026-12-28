@@ -1,0 +1,18 @@
+services:
+  postgres:
+    image: postgres:17
+    environment: { POSTGRES_PASSWORD: postgres, POSTGRES_DB: ronda }
+    healthcheck: { test: pg_isready -U postgres, interval: 3s, retries: 10 }
+  migrate:
+    build: .
+    command: node scripts/migrate.ts --seed
+    environment: &database
+      DATABASE_URL: postgres://postgres:postgres@postgres:5432/ronda
+    depends_on: { postgres: { condition: service_healthy } }
+  api:
+    build: .
+    environment:
+      <<: *database
+      JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET to a long random string}
+    ports: ["8787:8787"]
+    depends_on: { migrate: { condition: service_completed_successfully } }
