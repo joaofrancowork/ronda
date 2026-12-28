@@ -41,6 +41,14 @@ export const clock = (at: string, timeZone: string) =>
     new Date(at),
   );
 
+export type Shift = "day" | "night";
+
+/** Shifts change at eight. Whoever is on duty writes the handover, and the next shift accepts it. */
+export function shiftAt(at: string, timeZone: string): Shift {
+  const hour = Number(clock(at, timeZone).slice(0, 2));
+  return hour >= 8 && hour < 20 ? "day" : "night";
+}
+
 export const observations = (record: Pick<PatientRecord, "events">) =>
   record.events.filter((event) => event.kind === "observation");
 

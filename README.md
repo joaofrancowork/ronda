@@ -23,6 +23,7 @@ was 750, an allergy nobody mentioned, blood cultures that everyone thought were 
 | Refuses invented numbers | Change 750 mg to 500 mg and it will not save, because the record says 750.           |
 | Refuses silence          | Without the allergy, the high score or the late task, the handover cannot be signed. |
 | Knows when it is old     | Record something after signing and the handover is out of date, for both people.     |
+| Keeps two people in it   | The shift that is leaving writes and signs. The one arriving reads and accepts.      |
 | Follows the shift        | The page is light for the day nurse and dark for the night nurse.                    |
 
 ![The same ward on the night shift, in dark colours](docs/images/night.png)

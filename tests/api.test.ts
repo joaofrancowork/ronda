@@ -114,6 +114,22 @@ describe("handing over", () => {
     });
   });
 
+  it("is written and signed by the shift that is leaving", async () => {
+    const { handover } = await ward.draft(4);
+    const { id } = await ward.bed(5);
+    const answers = await Promise.all([
+      sign(handover.id, 1, "tiago"),
+      ward.send("tiago", "PUT", `/v1/handovers/${handover.id}`, {
+        version: 1,
+        statements: handover.statements,
+      }),
+      ward.send("tiago", "POST", `/v1/patients/${id}/handover`),
+    ]);
+    expect(answers.map((a) => [a.status, a.body.type])).toEqual(
+      Array(3).fill([403, "not-on-duty"]),
+    );
+  });
+
   it("cannot be signed with something important missing", async () => {
     const { handover } = await ward.draft(4);
     const statements = handover.statements.filter((s) => !s.text.includes("penicillin"));

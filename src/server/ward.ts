@@ -5,7 +5,13 @@ import {
   review,
   type Statement,
 } from "../domain/handover.ts";
-import type { PatientRecord, Task, WardEvent } from "../domain/record.ts";
+import {
+  type PatientRecord,
+  type Shift,
+  shiftAt,
+  type Task,
+  type WardEvent,
+} from "../domain/record.ts";
 import type { Vitals } from "../domain/score.ts";
 import type { Queryable } from "./database.ts";
 import type { Drafter } from "./drafter.ts";
@@ -38,7 +44,8 @@ export interface Ward {
   name: string;
   timeZone: string;
   now: string;
-  me: { id: string; name: string; shift: "day" | "night" };
+  onDuty: Shift;
+  me: { id: string; name: string; shift: Shift };
   patients: Patient[];
 }
 
@@ -81,6 +88,7 @@ export async function readWard(tx: Queryable, now: string): Promise<Ward> {
   return {
     ...ward,
     now,
+    onDuty: shiftAt(now, ward.timeZone),
     me: person,
     patients: patients.rows.map((patient) => {
       const own = { events: mine(events.rows, patient.id), tasks: mine(tasks.rows, patient.id) };
@@ -114,6 +122,13 @@ async function readPatient(tx: Queryable, id: string, now: string) {
   // Someone on another ward gets the same answer as someone who made the address up.
   if (!patient) throw new Problem(404, "patient-not-found", "There is no such patient here.");
   return { ward, patient, record: { ...patient, now, timeZone: ward.timeZone } };
+}
+
+/** The people arriving read and accept. They cannot write or sign for the people leaving. */
+function mustBeOnDuty({ me, onDuty }: Ward) {
+  if (me.shift !== onDuty) {
+    throw new Problem(403, "not-on-duty", `The ${onDuty} nurse writes and signs this handover.`);
+  }
 }
 
 export async function recordVitals(tx: Queryable, id: string, vitals: Vitals, now: string) {
@@ -153,8 +168,12 @@ function insertEvent(
   );
 }
 
-export const readRecord = async (tx: Queryable, id: string, now: string) =>
-  (await readPatient(tx, id, now)).record;
+/** What a draft is written from. Asks who is on duty first, so nobody pays for a draft they cannot keep. */
+export async function recordForDraft(tx: Queryable, id: string, now: string) {
+  const { ward, record } = await readPatient(tx, id, now);
+  mustBeOnDuty(ward);
+  return record;
+}
 
 export interface Draft {
   statements: Statement[];
@@ -177,6 +196,7 @@ export async function writeDraft(record: PatientRecord, drafter: Drafter | null)
 
 export async function saveDraft(tx: Queryable, id: string, draft: Draft, record: PatientRecord) {
   const { ward, patient } = await readPatient(tx, id, record.now);
+  mustBeOnDuty(ward);
   if (patient.handover?.signedBy && !patient.handover.acceptedBy && !patient.handover.outdated) {
     throw new Problem(409, "already-signed", "This handover is already signed.");
   }
@@ -210,11 +230,11 @@ async function openHandover(tx: Queryable, id: string, version: number, now: str
   if (row.version !== version) {
     throw new Problem(409, "changed-meanwhile", "Someone changed this handover. Read it again.");
   }
-  const { patient, record } = await readPatient(tx, row.patientId, now);
+  const { ward, patient, record } = await readPatient(tx, row.patientId, now);
   if (patient.handover?.outdated) {
     throw new Problem(409, "record-changed", "Something new was recorded. Write a new draft.");
   }
-  return { patient, record };
+  return { ward, patient, record };
 }
 
 export async function editHandover(
@@ -224,7 +244,8 @@ export async function editHandover(
   statements: Statement[],
   now: string,
 ) {
-  const { record } = await openHandover(tx, id, version, now);
+  const { ward, record } = await openHandover(tx, id, version, now);
+  mustBeOnDuty(ward);
   const [problem] = review(statements, record).rejected;
   if (problem) throw new Problem(422, "not-in-record", `“${problem.text}” ${problem.reason}`);
   await tx.query(`update handovers set statements = $2 where id = $1`, [
@@ -234,7 +255,8 @@ export async function editHandover(
 }
 
 export async function signHandover(tx: Queryable, id: string, version: number, now: string) {
-  const { patient } = await openHandover(tx, id, version, now);
+  const { ward, patient } = await openHandover(tx, id, version, now);
+  mustBeOnDuty(ward);
   const missing = patient.handover?.missing ?? [];
   if (missing.length) {
     const list = missing.map((fact) => fact.text).join("; ");

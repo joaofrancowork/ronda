@@ -8,8 +8,8 @@ import {
   acceptHandover,
   completeTask,
   editHandover,
-  readRecord,
   readWard,
+  recordForDraft,
   recordVitals,
   saveDraft,
   signHandover,
@@ -78,7 +78,7 @@ export function createApp({ db, identify, now, drafter }: Dependencies) {
   });
   app.post("/v1/patients/:id/handover", async (c) => {
     const id = uuid(c);
-    const record = await as(c, (tx, at) => readRecord(tx, id, at));
+    const record = await as(c, (tx, at) => recordForDraft(tx, id, at));
     const draft = await writeDraft(record, drafter);
     return change(c, (tx) => saveDraft(tx, id, draft, record));
   });

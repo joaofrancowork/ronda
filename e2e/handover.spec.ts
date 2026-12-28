@@ -26,6 +26,13 @@ test("goes from one shift to the next", async ({ page }) => {
   await expect(page.getByText("Signed by Marta Vale, accepted by you.")).toBeVisible();
 });
 
+test("does not let the next shift sign for this one", async ({ page }) => {
+  await button(page, "Tiago, night nurse").click();
+  await expect(page.getByText("You can accept it when the day nurse has signed it.")).toBeVisible();
+  await expect(button(page, "Sign handover")).toHaveCount(0);
+  await expect(button(page, /^Edit$/)).toHaveCount(0);
+});
+
 test("refuses a dose that is not in the record", async ({ page }) => {
   await button(page, /^Had Levofloxacin/).click();
   await button(page, /^Edit$/).click();

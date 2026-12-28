@@ -110,6 +110,7 @@ function Desk({ ward, busy, run }: { ward: Ward; busy: boolean; run: Run }) {
           patient={patient}
           record={record}
           me={ward.me.name}
+          waitingFor={ward.me.shift === ward.onDuty ? null : ward.onDuty}
           busy={busy}
           run={run}
           open={open}

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import type { Omission, Statement } from "../domain/handover.ts";
-import { evidence, type PatientRecord } from "../domain/record.ts";
+import { evidence, type PatientRecord, type Shift } from "../domain/record.ts";
 import type { Handover as HandoverData, Patient } from "../server/ward.ts";
 import { api } from "./api.ts";
 import type { Run } from "./useWard.ts";
@@ -9,13 +9,16 @@ interface Props {
   patient: Patient;
   record: PatientRecord;
   me: string;
+  /** The shift that writes this handover, when it is not yours. */
+  waitingFor: Shift | null;
   busy: boolean;
   run: Run;
   open: number | null;
   onOpen(index: number | null): void;
 }
 
-export function Handover({ patient, record, me, busy, run, open, onOpen }: Props) {
+export function Handover(props: Props) {
+  const { patient, record, me, waitingFor, busy, run, open, onOpen } = props;
   const { handover } = patient;
   const write = (again: boolean) => async () => {
     if (await run(() => api.draft(patient.id), again ? "New draft written." : "Draft written.")) {
@@ -23,6 +26,13 @@ export function Handover({ patient, record, me, busy, run, open, onOpen }: Props
     }
   };
 
+  if (!handover && waitingFor) {
+    return (
+      <section className="handover" aria-label="Handover">
+        <p className="lead">The {waitingFor} nurse has not written this handover yet.</p>
+      </section>
+    );
+  }
   if (!handover) {
     return (
       <section className="handover" aria-label="Handover">
@@ -34,7 +44,7 @@ export function Handover({ patient, record, me, busy, run, open, onOpen }: Props
     );
   }
 
-  const editable = !handover.signedBy && !handover.outdated;
+  const editable = !handover.signedBy && !handover.outdated && !waitingFor;
   const save = (statements: Statement[], done: string) =>
     run(() => api.edit(handover.id, handover.version, statements), done);
 
@@ -66,7 +76,7 @@ export function Handover({ patient, record, me, busy, run, open, onOpen }: Props
           />
         ))}
       </ol>
-      {!handover.outdated && handover.missing.length > 0 && (
+      {!waitingFor && !handover.outdated && handover.missing.length > 0 && (
         <Missing
           facts={handover.missing}
           busy={busy}
@@ -78,7 +88,7 @@ export function Handover({ patient, record, me, busy, run, open, onOpen }: Props
           }
         />
       )}
-      <Signature handover={handover} me={me} busy={busy} run={run} onRewrite={write(true)} />
+      <Signature {...{ handover, me, waitingFor, busy, run }} onRewrite={write(true)} />
     </section>
   );
 }
@@ -198,12 +208,13 @@ function Missing({ facts, busy, onAdd }: MissingProps) {
 interface SignatureProps {
   handover: HandoverData;
   me: string;
+  waitingFor: Shift | null;
   busy: boolean;
   run: Run;
   onRewrite(): void;
 }
 
-function Signature({ handover, me, busy, run, onRewrite }: SignatureProps) {
+function Signature({ handover, me, waitingFor, busy, run, onRewrite }: SignatureProps) {
   const { id, version, signedBy, acceptedBy, outdated, missing, draftedBy } = handover;
   const byline = signedBy
     ? `Signed by ${signedBy === me ? "you" : signedBy}${acceptedBy ? `, accepted by ${acceptedBy === me ? "you" : acceptedBy}` : ""}.`
@@ -211,6 +222,17 @@ function Signature({ handover, me, busy, run, onRewrite }: SignatureProps) {
       ? "Drafted by Claude and checked against the record. Read it before you sign."
       : "Drafted from the record by fixed rules. Read it before you sign.";
 
+  if (waitingFor && (outdated || !signedBy)) {
+    return (
+      <footer>
+        <p>
+          {outdated
+            ? `Something was recorded after this was written. The ${waitingFor} nurse needs to write it again.`
+            : `A draft. You can accept it when the ${waitingFor} nurse has signed it.`}
+        </p>
+      </footer>
+    );
+  }
   if (outdated) {
     return (
       <footer>
