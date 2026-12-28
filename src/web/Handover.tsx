@@ -148,6 +148,9 @@ function Sentence(props: SentenceProps) {
     <li data-open={open}>
       <button type="button" className="sentence" aria-expanded={open} onClick={onToggle}>
         {statement.text}
+        <span className="count" aria-hidden="true">
+          {sources.length}
+        </span>
       </button>
       {open && (
         <div className="origin">

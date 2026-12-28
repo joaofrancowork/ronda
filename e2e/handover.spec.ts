@@ -3,11 +3,14 @@ import { expect, type Page, test } from "@playwright/test";
 
 const heading = (page: Page) => page.getByRole("heading", { level: 1 });
 const button = (page: Page, name: string | RegExp) => page.getByRole("button", { name });
-const problems = async (page: Page) =>
-  (await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => [
+const problems = async (page: Page) => {
+  // Day turns into night slowly, and a colour halfway there says nothing about contrast.
+  await page.waitForFunction(() => document.getAnimations().length === 0);
+  return (await new AxeBuilder({ page }).analyze()).violations.map(({ id, nodes }) => [
     id,
     nodes[0]?.html,
   ]);
+};
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
@@ -24,6 +27,14 @@ test("goes from one shift to the next", async ({ page }) => {
   await button(page, "Accept handover").click();
   await expect(heading(page)).toHaveText("1 of 8 handovers accepted");
   await expect(page.getByText("Signed by Marta Vale, accepted by you.")).toBeVisible();
+});
+
+test("shows what the ward needs before a bed is opened", async ({ page }) => {
+  const figure = (name: string) => page.locator("dl > div").filter({ hasText: name });
+  await expect(figure("Shift changes in")).toContainText("40 min");
+  await expect(figure("Needs urgent review")).toContainText("Bed 4");
+  await expect(figure("Late")).toContainText("Since 18:30");
+  await expect(page.getByText("Allergy: penicillin")).toBeVisible();
 });
 
 test("does not let the next shift sign for this one", async ({ page }) => {

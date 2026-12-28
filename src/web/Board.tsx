@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import { type Citation, clock, isLate, observations } from "../domain/record.ts";
-import { score, URGENT } from "../domain/score.ts";
+import { bandOf, score } from "../domain/score.ts";
 import type { Patient, Ward } from "../server/ward.ts";
 
 const HOUR = 3_600_000;
@@ -59,14 +59,18 @@ export function Board({ ward, selected, cited, onSelect }: Props) {
                 <span>{patient.reason}</span>
               </span>
               <Strip patient={patient} ward={ward} scale={scale} cited={cited} />
+              <Score patient={patient} />
               <Status patient={patient} />
             </button>
           </li>
         ))}
       </ul>
       <p className="key">
-        <span>
-          <i className="bar" /> Early warning score, higher is worse
+        <span className="bands">
+          Early warning score
+          <i data-band="low">0 to 4</i>
+          <i data-band="medium">5 or 6</i>
+          <i data-band="high">7 up</i>
         </span>
         <span>
           <i className="mark" data-kind="medication" /> Medication
@@ -85,6 +89,18 @@ export function Board({ ward, selected, cited, onSelect }: Props) {
         </span>
       </p>
     </section>
+  );
+}
+
+/** The latest score. The strip reads it out, so here it is only drawn. */
+function Score({ patient }: { patient: Patient }) {
+  const latest = observations(patient).at(-1);
+  if (!latest) return <span className="score" />;
+  const value = score(latest.details);
+  return (
+    <span className="score" data-band={bandOf(value)} aria-hidden="true">
+      {value}
+    </span>
   );
 }
 
@@ -134,7 +150,7 @@ function Strip({ patient, ward, scale, cited }: StripProps) {
           <span
             key={reading.id}
             className="reading"
-            data-urgent={value >= URGENT}
+            data-band={bandOf(value)}
             data-cited={cited.has(`e${reading.id}`)}
             style={{ left: `${from}%`, width: `${to - from}%`, "--score": value } as CSSProperties}
           >

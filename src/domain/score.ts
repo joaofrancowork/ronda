@@ -66,3 +66,6 @@ export const score = (vitals: Vitals) =>
 
 /** From 5 up, the guidance asks for an urgent review. */
 export const URGENT = 5;
+
+/** The bands NEWS2 uses for a total: 7 up is an emergency, 5 and 6 are urgent. */
+export const bandOf = (total: number) => (total >= 7 ? "high" : total >= URGENT ? "medium" : "low");

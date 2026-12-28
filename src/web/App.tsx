@@ -5,8 +5,10 @@ import type { Ward } from "../server/ward.ts";
 import { isDemo } from "./api.ts";
 import { Board } from "./Board.tsx";
 import { Tasks, VitalSigns } from "./Care.tsx";
+import { Figures } from "./Figures.tsx";
 import { Handover } from "./Handover.tsx";
 import { type Run, useWard } from "./useWard.ts";
+import { Vitals } from "./Vitals.tsx";
 
 const PEOPLE = [
   { id: STAFF.marta, name: "Marta", shift: "day" },
@@ -33,6 +35,9 @@ export function App() {
             <path d="M12 4a8 8 0 0 1 0 16z" />
           </svg>
           Ronda
+        </p>
+        <p className="where">
+          {ward.name} ward <span>{dateOf(ward)}</span>
         </p>
         {isDemo && (
           <fieldset>
@@ -75,19 +80,10 @@ function Desk({ ward, busy, run }: { ward: Ward; busy: boolean; run: Run }) {
   if (!patient) return <main className="opening">There is nobody on this ward.</main>;
 
   const record: PatientRecord = { ...patient, now: ward.now, timeZone: ward.timeZone };
-  const night = ward.me.shift === "night";
-  const ready = ward.patients.filter(({ handover }) =>
-    night ? handover?.acceptedBy : handover?.signedBy && !handover.outdated,
-  ).length;
 
   return (
     <main>
-      <div className="title">
-        <h1>
-          {ready} of {ward.patients.length} handovers {night ? "accepted" : "signed"}
-        </h1>
-        <p>{timeLeft(ward)}</p>
-      </div>
+      <Figures ward={ward} />
       <Board
         ward={ward}
         selected={patient.id}
@@ -101,11 +97,20 @@ function Desk({ ward, busy, run }: { ward: Ward; busy: boolean; run: Run }) {
         }}
       />
       <article className="patient" ref={panel} key={patient.id}>
-        <h2>{patient.name}</h2>
-        <p className="facts">
-          Bed {patient.bed}, {patient.age} years old, {patient.reason.charAt(0).toLowerCase()}
-          {patient.reason.slice(1)}
-        </p>
+        <header>
+          <span className="bed">{patient.bed}</span>
+          <div>
+            <h2>{patient.name}</h2>
+            <p>
+              {patient.age} years old, {patient.reason.charAt(0).toLowerCase()}
+              {patient.reason.slice(1)}
+            </p>
+          </div>
+          {patient.allergies.length > 0 && (
+            <p className="allergy">Allergy: {patient.allergies.join(", ")}</p>
+          )}
+        </header>
+        <Vitals events={patient.events} />
         <Handover
           patient={patient}
           record={record}
@@ -132,12 +137,10 @@ const lateness = (patient: Ward["patients"][number], ward: Ward) =>
   patient.allergies.length +
   patient.tasks.filter((task) => !task.doneEvent && task.dueAt < ward.now).length * 2;
 
-function timeLeft(ward: Ward): string {
-  const hour = Number(
-    new Date(ward.now).toLocaleTimeString("en-GB", { hour: "2-digit", timeZone: ward.timeZone }),
-  );
-  const minutes = new Date(ward.now).getUTCMinutes();
-  const left = ((hour < 8 ? 8 : hour < 20 ? 20 : 32) - hour) * 60 - minutes;
-  const text = left >= 60 ? `${Math.floor(left / 60)} h ${left % 60} min` : `${left} minutes`;
-  return `${ward.name} ward, ${text} until the shift changes`;
-}
+const dateOf = ({ now, timeZone }: Ward) =>
+  new Date(now).toLocaleDateString("en-GB", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    timeZone,
+  });
